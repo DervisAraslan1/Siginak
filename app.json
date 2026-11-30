@@ -56,7 +56,9 @@
           "backgroundColor": "#0E0B1D"
         }
       ],
-      "./plugins/withCmakeDir"
+      "./plugins/withCmakeDir",
+      "@maplibre/maplibre-react-native",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false
