@@ -36,6 +36,8 @@ declare class StorageModuleType extends NativeModule<Events> {
   cancelCopy(id: string): void;
   deleteFile(path: string): boolean;
   memoryStats(): MemoryStats;
+  /** Fener; flaş yoksa false */
+  setTorch(on: boolean): boolean;
 }
 
 export default requireNativeModule<StorageModuleType>('StorageModule');

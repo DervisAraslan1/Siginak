@@ -185,6 +185,20 @@ class StorageModule : Module() {
       File(path.removePrefix("file://")).delete()
     }
 
+    /** Fener (kamera flaşı). Kamera izni gerektirmez. Flaş yoksa false döner. */
+    Function("setTorch") { on: Boolean ->
+      try {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+        val id = cm.cameraIdList.firstOrNull { cid ->
+          cm.getCameraCharacteristics(cid).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } ?: return@Function false
+        cm.setTorchMode(id, on)
+        true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
     /** RAM: cihaz toplami/bosu ve uygulamanin PSS'i (MB). */
     Function("memoryStats") {
       val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
