@@ -39,3 +39,21 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+/android
+
+# Buyuk veri dosyalari asla repoya girmez
+*.gguf
+*.zim
+*.pmtiles
+*.mwm
+*.apk
+*.aab
+*.keystore
+keystore.properties
+
+# Test ekran goruntuleri
+/.test/
+
+# Yerel modul derleme ciktilari
+modules/*/android/build/
+modules/*/android/.cxx/
