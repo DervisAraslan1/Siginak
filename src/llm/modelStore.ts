@@ -1,6 +1,7 @@
 import { Paths } from 'expo-file-system';
 import Storage, { type DirEntry, type Volume } from '../../modules/storage';
 import { getSetting, setSetting } from '../db/db';
+import { getOfflineTree, listOfflineSub, offlineReachable } from '../storage/offline';
 
 export const DEFAULT_MODEL = 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf';
 
@@ -37,26 +38,63 @@ export function modelPath(name: string) {
 
 export type UsbScan =
   | { kind: 'needPermission' }
+  /** OFFLINE klasörü henüz seçilmedi (SAF) */
+  | { kind: 'needFolder'; usbPresent: boolean }
   | { kind: 'noUsb'; volumes: Volume[] }
   | { kind: 'noOffline'; volumes: Volume[] }
+  /** offlinePath: SAF ağaç URI'si (content://) ya da dosya yolu */
   | { kind: 'found'; offlinePath: string; label: string };
 
-/** Takılı USB'lerde OFFLINE klasörünü arar. */
-export function scanUsb(): UsbScan {
-  if (!Storage.hasAllFilesAccess()) return { kind: 'needPermission' };
-  const volumes = Storage.listVolumes();
-  const hit = volumes.find((v) => v.offlinePath);
-  if (hit) return { kind: 'found', offlinePath: hit.offlinePath, label: hit.label };
-  const removable = volumes.filter((v) => v.removable && v.state === 'mounted');
-  return removable.length ? { kind: 'noOffline', volumes } : { kind: 'noUsb', volumes };
+/**
+ * Birimler, USB önce. Android 17'de USB biriminin yolu /mnt/media_rw/<uuid> olarak dönüyor ve uygulama
+ * orayı okuyamıyor; erişilebilir yol /storage/<uuid>. OFFLINE klasörü bu yolda yeniden aranır.
+ */
+export function listVolumesFixed(): Volume[] {
+  return Storage.listVolumes()
+    .map((v) => {
+      if (v.offlinePath || !v.uuid) return v;
+      const path = `/storage/${v.uuid}`;
+      try {
+        const off = Storage.listDir(path).find((e) => e.isDir && e.name.toUpperCase() === 'OFFLINE');
+        return { ...v, path, offlinePath: off ? off.path : '' };
+      } catch {
+        return { ...v, path };
+      }
+    })
+    .sort((a, b) => Number(b.removable) - Number(a.removable));
 }
 
-export function listUsbModels(offlinePath: string): DirEntry[] {
+/**
+ * OFFLINE klasörünü bulur. Öncelik: kullanıcının SAF ile seçtiği flash klasörü (USB OTG için tek
+ * çalışan yol). Seçilmemişse dosya yolundan (dahili hafıza / SD kart) arar.
+ */
+export function scanUsb(): UsbScan {
+  const volumes = Storage.listVolumes();
+  const usbPresent = volumes.some((v) => v.removable && v.state === 'mounted');
+  const tree = getOfflineTree();
+  if (tree) {
+    if (offlineReachable()) return { kind: 'found', offlinePath: tree, label: 'Flash (OFFLINE)' };
+    return { kind: 'noUsb', volumes };
+  }
+  if (Storage.hasAllFilesAccess()) {
+    const hit = listVolumesFixed().find((v) => v.offlinePath);
+    if (hit && !(hit.primary && usbPresent)) return { kind: 'found', offlinePath: hit.offlinePath, label: hit.label };
+  }
+  return { kind: 'needFolder', usbPresent };
+}
+
+/** OFFLINE altındaki bir klasörün içeriği (SAF ya da dosya yolu). */
+export function listOffline(offlinePath: string, sub: string): DirEntry[] {
+  if (offlinePath.startsWith('content://')) return listOfflineSub(sub) ?? [];
   try {
-    return Storage.listDir(offlinePath + '/models').filter((e) => e.name.toLowerCase().endsWith('.gguf'));
+    return Storage.listDir(`${offlinePath}/${sub}`);
   } catch {
     return [];
   }
+}
+
+export function listUsbModels(offlinePath: string): DirEntry[] {
+  return listOffline(offlinePath, 'models').filter((e) => e.name.toLowerCase().endsWith('.gguf'));
 }
 
 export function formatBytes(n: number) {

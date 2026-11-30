@@ -22,6 +22,7 @@ import {
 } from '../llm/modelStore';
 import { DEFAULT_GPU_MODE, loadModel, unloadModel, useEngine } from '../llm/engine';
 import { getSetting, setSetting } from '../db/db';
+import { pickOfflineFolder } from '../storage/offline';
 
 type CopyState = { name: string; fraction: number; copied: number; total: number; id?: string } | null;
 
@@ -288,6 +289,26 @@ export default function AyarlarScreen() {
                 }}
               />
             </View>
+          ) : usb?.kind === 'needFolder' ? (
+            <>
+              <ListRow
+                icon="folder-open-outline"
+                title={usb.usbPresent ? 'Flash takılı · klasörü seç' : 'OFFLINE klasörünü seç'}
+                sub="Açılan ekranda flash’ı, sonra OFFLINE klasörünü seç ve “Bu klasörü kullan”a bas. Bir kez yeterli."
+              />
+              <Button
+                title="Klasörü seç"
+                icon="folder-outline"
+                onPress={async () => {
+                  try {
+                    await pickOfflineFolder();
+                  } catch (e) {
+                    if (!String(e).includes('cancel')) Alert.alert('Klasör seçilemedi', String(e).replace(/^Error: /, ''));
+                  }
+                  refresh();
+                }}
+              />
+            </>
           ) : usb?.kind === 'needPermission' ? (
             <>
               <ListRow icon="lock-closed-outline" title="Dosya erişim izni gerekli" sub="Flash’ı otomatik bulmak için “Tüm dosyalara erişim” iznini aç, sonra geri dön." />
