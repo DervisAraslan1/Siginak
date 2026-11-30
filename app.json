@@ -12,7 +12,7 @@
       "package": "com.voidsoft.siginak",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#0b0f14",
+        "backgroundColor": "#0E0B1D",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -48,7 +48,14 @@
         }
       ],
       "expo-font",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#0E0B1D"
+        }
+      ],
       "./plugins/withCmakeDir"
     ],
     "experiments": {

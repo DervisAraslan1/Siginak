@@ -28,8 +28,17 @@ export function TabBar({ state, descriptors, navigateToTab }: Props) {
   if (kb > 0) return null; // klavye açıkken yazma alanına yer aç
   return (
     <View
-      pointerEvents="box-none"
-      style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: ins.bottom + 10, paddingHorizontal: 14 }}
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        paddingTop: 8,
+        paddingBottom: ins.bottom + 10,
+        paddingHorizontal: 14,
+        // Düz zemin şeridi: kayan içerik çubuğun köşelerinden görünmesin
+        backgroundColor: t.bg,
+      }}
     >
       <View
         style={{

@@ -12,11 +12,16 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { ThemeProvider, useTheme } from '../theme';
+import { restoreArchives } from '../zim/library';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Nav() {
   const { t } = useTheme();
+  // Kaynaklı cevap için arşivler uygulama açılırken geri açılır (Ara sekmesini beklemeden)
+  useEffect(() => {
+    restoreArchives();
+  }, []);
   const nav = {
     ...DarkTheme,
     colors: { ...DarkTheme.colors, background: t.bg, card: t.surface, text: t.text, border: t.border, primary: t.primary },

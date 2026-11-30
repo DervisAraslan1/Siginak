@@ -14,6 +14,15 @@ db.execSync(`
   );
 `);
 
+// Göç: mesaja eklenen fotoğrafın yerel yolu (Qwen3.5 görüntü desteği). Sütun varsa hata yutulur.
+try {
+  db.execSync('ALTER TABLE messages ADD COLUMN image TEXT');
+} catch {}
+// Göç: kaynaklı cevabın kaynak listesi (JSON: [{n,title,archiveId,path,archive}])
+try {
+  db.execSync('ALTER TABLE messages ADD COLUMN sources TEXT');
+} catch {}
+
 export function getSetting(key: string): string | null {
   const row = db.getFirstSync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key);
   return row ? row.value : null;
@@ -24,7 +33,14 @@ export function setSetting(key: string, value: string | null) {
   else db.runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
 }
 
-export type StoredMessage = { id: number; role: 'user' | 'assistant'; content: string; created_at: number };
+export type StoredMessage = {
+  id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: number;
+  image: string | null;
+  sources: string | null;
+};
 
 export function loadMessages(limit = 200): StoredMessage[] {
   return db
@@ -32,9 +48,20 @@ export function loadMessages(limit = 200): StoredMessage[] {
     .reverse();
 }
 
-export function addMessage(role: 'user' | 'assistant', content: string): number {
-  return db.runSync('INSERT INTO messages (role, content, created_at) VALUES (?, ?, ?)', role, content, Date.now())
-    .lastInsertRowId;
+export function addMessage(
+  role: 'user' | 'assistant',
+  content: string,
+  image?: string | null,
+  sources?: unknown[] | null,
+): number {
+  return db.runSync(
+    'INSERT INTO messages (role, content, created_at, image, sources) VALUES (?, ?, ?, ?, ?)',
+    role,
+    content,
+    Date.now(),
+    image ?? null,
+    sources && sources.length ? JSON.stringify(sources) : null,
+  ).lastInsertRowId;
 }
 
 export function clearMessages() {

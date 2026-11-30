@@ -3,7 +3,8 @@ import Storage, { type DirEntry, type Volume } from '../../modules/storage';
 import { getSetting, setSetting } from '../db/db';
 import { getOfflineTree, listOfflineSub, offlineReachable } from '../storage/offline';
 
-export const DEFAULT_MODEL = 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf';
+/** Qwen3.5-4B: görüntü destekli; Q4_0 biçimi Adreno GPU'da (OpenCL) tam hızlanıyor. */
+export const DEFAULT_MODEL = 'Qwen3.5-4B-Q4_0.gguf';
 
 function uriToPath(uri: string) {
   return decodeURIComponent(uri.replace(/^file:\/\//, '')).replace(/\/$/, '');
@@ -12,12 +13,42 @@ function uriToPath(uri: string) {
 /** Modellerin kopyalandığı dahili klasör (uygulama silinince gider). */
 export const modelsDir = uriToPath(Paths.document.uri) + '/models';
 
-export function listInstalledModels(): DirEntry[] {
+const isGguf = (n: string) => n.toLowerCase().endsWith('.gguf');
+/** Görüntü kodlayıcı (mmproj) dosyası mı? Model listesinde ayrı gösterilmez. */
+export const isMmproj = (n: string) => n.toLowerCase().startsWith('mmproj');
+
+/** "Qwen3.5-4B-Q4_0.gguf" → "qwen3.5-4b" (biçim/nicemleme eki atılır) */
+function family(n: string) {
+  return n
+    .toLowerCase()
+    .replace(/^mmproj-?/, '')
+    .replace(/\.gguf$/, '')
+    .replace(/-(q\d[\w]*|iq\d[\w]*|bf16|f16|f32)$/, '');
+}
+
+/** Bir modele uyan mmproj dosyasını listeden seçer (aynı aile adı; yoksa tek mmproj varsa o). */
+export function matchMmproj<T extends { name: string }>(model: string, entries: T[]): T | undefined {
+  const mm = entries.filter((e) => isMmproj(e.name));
+  const fam = family(model);
+  return mm.find((e) => family(e.name) === fam) ?? mm.find((e) => fam.startsWith(family(e.name)) && family(e.name)) ?? (mm.length === 1 && /qwen3\.5|vl/i.test(model) ? mm[0] : undefined);
+}
+
+function listModelsDir(): DirEntry[] {
   try {
-    return Storage.listDir(modelsDir).filter((e) => !e.isDir && e.name.toLowerCase().endsWith('.gguf'));
+    return Storage.listDir(modelsDir).filter((e) => !e.isDir && isGguf(e.name));
   } catch {
     return [];
   }
+}
+
+export function listInstalledModels(): DirEntry[] {
+  return listModelsDir().filter((e) => !isMmproj(e.name));
+}
+
+/** Kurulu modelin görüntü kodlayıcısının tam yolu, yoksa null. */
+export function mmprojFor(model: string): string | null {
+  const m = matchMmproj(model, listModelsDir());
+  return m ? m.path : null;
 }
 
 export function getActiveModel(): string | null {
@@ -93,8 +124,10 @@ export function listOffline(offlinePath: string, sub: string): DirEntry[] {
   }
 }
 
-export function listUsbModels(offlinePath: string): DirEntry[] {
-  return listOffline(offlinePath, 'models').filter((e) => e.name.toLowerCase().endsWith('.gguf'));
+/** Flash'taki modeller (mmproj hariç); her birine eşleşen mmproj varsa `mmproj` alanında. */
+export function listUsbModels(offlinePath: string): (DirEntry & { mmproj?: DirEntry })[] {
+  const all = listOffline(offlinePath, 'models').filter((e) => isGguf(e.name));
+  return all.filter((e) => !isMmproj(e.name)).map((e) => ({ ...e, mmproj: matchMmproj(e.name, all) }));
 }
 
 export function formatBytes(n: number) {
@@ -138,5 +171,8 @@ export function cancelImport(id: string) {
 
 export function deleteModel(name: string) {
   Storage.deleteFile(modelPath(name));
+  // Bu aileden başka model kalmadıysa görüntü kodlayıcısını da sil
+  const mm = matchMmproj(name, listModelsDir());
+  if (mm && !listInstalledModels().some((m) => matchMmproj(m.name, [mm]))) Storage.deleteFile(mm.path);
   if (getSetting('activeModel') === name) setSetting('activeModel', null);
 }

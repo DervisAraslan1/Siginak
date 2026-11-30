@@ -15,6 +15,7 @@ import {
   importModel,
   listInstalledModels,
   listUsbModels,
+  mmprojFor,
   modelPath,
   scanUsb,
   setActiveModel,
@@ -108,7 +109,7 @@ export default function AyarlarScreen() {
   const [installed, setInstalled] = useState<DirEntry[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [usb, setUsb] = useState<UsbScan | null>(null);
-  const [usbModels, setUsbModels] = useState<DirEntry[]>([]);
+  const [usbModels, setUsbModels] = useState<ReturnType<typeof listUsbModels>>([]);
   const [copy, setCopy] = useState<CopyState>(null);
   const [gpuMode, setGpuMode] = useState(getSetting('gpuMode') ?? DEFAULT_GPU_MODE);
   const copyId = useRef<string | undefined>(undefined);
@@ -132,7 +133,7 @@ export default function AyarlarScreen() {
     }, [refresh]),
   );
 
-  const doImport = async (src: string, label: string) => {
+  const doImport = async (src: string, label: string, mmproj?: DirEntry) => {
     if (copy) return;
     setCopy({ name: label, fraction: 0, copied: 0, total: 0 });
     try {
@@ -143,7 +144,21 @@ export default function AyarlarScreen() {
           copyId.current = id;
         },
       );
-      Alert.alert('Model hazır', `${name} telefona kopyalandı. Artık flash’sız da çalışır.`);
+      // Görüntü kodlayıcısı (mmproj) varsa onu da kopyala: fotoğraf desteği için gerekli
+      if (mmproj && !mmprojFor(name)) {
+        const mlabel = 'Görüntü desteği: ' + mmproj.name;
+        await importModel(
+          mmproj.path,
+          (fraction, copied, total) => setCopy({ name: mlabel, fraction, copied, total, id: copyId.current }),
+          (id) => {
+            copyId.current = id;
+          },
+        );
+      }
+      Alert.alert(
+        'Model hazır',
+        `${name} telefona kopyalandı${mmproj ? ' (fotoğraf desteğiyle)' : ''}. Artık flash’sız da çalışır.`,
+      );
     } catch (e) {
       const msg = String(e);
       if (!msg.includes('iptal')) Alert.alert('Kopyalanamadı', msg.replace(/^Error: /, ''));
@@ -168,7 +183,7 @@ export default function AyarlarScreen() {
   const choose = async (name: string) => {
     setActiveModel(name);
     setActive(name);
-    await loadModel(modelPath(name));
+    await loadModel(modelPath(name), mmprojFor(name));
   };
 
   const remove = (name: string) => {
@@ -191,7 +206,7 @@ export default function AyarlarScreen() {
     setGpuMode(m);
     if (active) {
       await unloadModel();
-      await loadModel(modelPath(active));
+      await loadModel(modelPath(active), mmprojFor(active));
     }
   };
 
@@ -334,7 +349,7 @@ export default function AyarlarScreen() {
                       has ? (
                         <Ionicons name="checkmark-done" size={24} color={t.ok} />
                       ) : (
-                        <Button title="Kopyala" size="md" onPress={() => doImport(m.path, m.name)} />
+                        <Button title="Kopyala" size="md" onPress={() => doImport(m.path, m.name, m.mmproj)} />
                       )
                     }
                   />

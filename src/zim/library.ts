@@ -106,12 +106,15 @@ export async function restoreArchives() {
   if (restored) return;
   restored = true;
   const list = sources();
+  console.log('[Siginak/ZIM] geri yukleme', list.length);
   if (!list.length) return;
   set({ opening: true });
   for (const s of list) {
     try {
       await Zim.openArchive(s);
-    } catch {}
+    } catch (e) {
+      console.log('[Siginak/ZIM] acilamadi', s.slice(-60), String(e));
+    }
   }
   refreshList();
   set({ opening: false });

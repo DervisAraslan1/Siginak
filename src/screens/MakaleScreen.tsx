@@ -1,11 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { IconButton, Txt } from '../components/ui';
+import { Markdown } from '../components/Markdown';
 import { useTheme } from '../theme';
 import { archiveById, articleUrl, shortTitle } from '../zim/library';
+import Zim from '../../modules/zim';
+import { chat, stopGeneration, useEngine } from '../llm/engine';
+
+const SUMMARY_PROMPT =
+  'Sen bir çevirmen ve özetleyicisin. Aşağıdaki makaleyi, makale İngilizce olsa bile, TÜRKÇE olarak ' +
+  'kısa maddeler halinde özetle. Önce bir cümlelik ana fikir, sonra en önemli 5-8 madde. ' +
+  'Pratik bilgi (ne yapılmalı, belirtiler, dozlar, uyarılar) varsa öne çıkar. Metinde olmayan bilgi ekleme.';
 
 // react-native-webview'in sınıf tipi React 19.3 tipleriyle uyuşmuyor (çalışma zamanı sorunsuz).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,6 +34,38 @@ export default function MakaleScreen() {
   const url = useMemo(() => articleUrl(a, p), [a, p]);
   // http://127.0.0.1:PORT/ANAHTAR/ — bunun dışındaki adreslere gidilmez
   const base = url.split('/').slice(0, 4).join('/') + '/';
+  const eng = useEngine();
+  const [curPath, setCurPath] = useState(p);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+
+  /** Açık sayfayı (link ile gezilmişse o sayfayı) Türkçe özetletir. */
+  const summarize = async () => {
+    if (summarizing) return;
+    if (eng.status !== 'ready') {
+      setSummary(
+        eng.status === 'loading'
+          ? 'Model yükleniyor, birkaç saniye sonra tekrar dene.'
+          : 'Önce Sor sekmesinde modeli yükle (Ayarlar → model).',
+      );
+      return;
+    }
+    setSummarizing(true);
+    setSummary('');
+    try {
+      const art = await Zim.getArticleText(a, curPath, 7000);
+      const out = await chat(
+        [{ role: 'user', content: `Başlık: ${art.title}\n\n${art.text}` }],
+        (s) => setSummary(s),
+        { system: SUMMARY_PROMPT, maxTokens: 600, temperature: 0.3 },
+      );
+      setSummary(out);
+    } catch (e) {
+      setSummary('Özetlenemedi: ' + String(e).replace(/^Error: /, ''));
+    } finally {
+      setSummarizing(false);
+    }
+  };
 
   // Koyu okuma: temanın renkleriyle; resimler olduğu gibi kalır.
   const css = `
@@ -69,6 +110,7 @@ export default function MakaleScreen() {
             {shortTitle(archiveById(a))}
           </Txt>
         </View>
+        <IconButton icon="sparkles" label="Türkçe anlat" tone="primary" size={48} onPress={summarize} />
         <IconButton icon="close" label="Kapat" size={48} onPress={() => router.back()} />
       </View>
       <WV
@@ -80,8 +122,14 @@ export default function MakaleScreen() {
         onShouldStartLoadWithRequest={(r: { url: string }) => r.url.startsWith(base)}
         onLoadStart={() => setLoading(true)}
         onLoadEnd={() => setLoading(false)}
-        onNavigationStateChange={(n: { canGoBack: boolean; title?: string }) => {
+        onNavigationStateChange={(n: { canGoBack: boolean; title?: string; url?: string }) => {
           setCanBack(n.canGoBack);
+          // Link ile başka makaleye geçildiyse özet için yolu güncelle: base/<arşivId>/<yol>
+          if (n.url?.startsWith(base)) {
+            const rest = n.url.slice(base.length);
+            const slash = rest.indexOf('/');
+            if (slash > 0) setCurPath(decodeURIComponent(rest.slice(slash + 1).split('#')[0].split('?')[0]));
+          }
           if (n.title && !n.title.startsWith('http')) setPageTitle(n.title);
         }}
         setSupportMultipleWindows={false}
@@ -89,6 +137,46 @@ export default function MakaleScreen() {
         domStorageEnabled={false}
         allowFileAccess={false}
       />
+      {summary !== null && (
+        <View
+          style={{
+            position: 'absolute',
+            left: 10,
+            right: 10,
+            bottom: ins.bottom + 10,
+            maxHeight: '58%',
+            backgroundColor: t.surface2,
+            borderRadius: 28,
+            borderWidth: 1,
+            borderColor: t.borderStrong,
+            padding: 18,
+            gap: 10,
+            elevation: 16,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="sparkles" size={18} color={t.primary} />
+            <Txt v="h2" style={{ flex: 1 }}>
+              Türkçe özet
+            </Txt>
+            {summarizing ? (
+              <Pressable hitSlop={10} onPress={stopGeneration} accessibilityLabel="Durdur">
+                <Ionicons name="stop-circle" size={28} color={t.danger} />
+              </Pressable>
+            ) : (
+              <Pressable hitSlop={10} onPress={() => setSummary(null)} accessibilityLabel="Özeti kapat">
+                <Ionicons name="close-circle" size={28} color={t.textDim} />
+              </Pressable>
+            )}
+          </View>
+          <ScrollView>
+            {summary ? <Markdown text={summary} /> : <Txt dim>Makale okunuyor…</Txt>}
+            <Txt v="small" faint style={{ marginTop: 10 }}>
+              Yapay zekâ özeti; kritik bilgiyi makaleden teyit et.
+            </Txt>
+          </ScrollView>
+        </View>
+      )}
       {loading && (
         <View style={{ position: 'absolute', top: ins.top + 90, left: 0, right: 0, alignItems: 'center' }}>
           <ActivityIndicator color={t.primary} size="large" />
