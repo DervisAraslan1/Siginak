@@ -1,5 +1,5 @@
 import Zim from '../../modules/zim';
-import { chat, getEngineState, type ChatMsg } from '../llm/engine';
+import { chat, getEngineState, isBatteryMode, type ChatMsg } from '../llm/engine';
 import { archiveById, shortTitle } from '../zim/library';
 import type { ArchiveInfo, SearchHit } from '../../modules/zim';
 
@@ -113,7 +113,8 @@ export async function answerWithSources(
   onStage('read');
   const keys = new Set([...terms(question), ...terms(q.tr), ...terms(q.en)]);
   // CPU'da istem işleme yavaş: bütçe küçük
-  const budget = getEngineState().backend === 'CPU' ? 3000 : 5200;
+  // Pil modunda bağlam 2048 token: kaynak metni daha da kısalır
+  const budget = isBatteryMode() ? 2200 : getEngineState().backend === 'CPU' ? 3000 : 5200;
   const top = interleave(hits).slice(0, 4);
   const sources: Source[] = [];
   const paras: Para[] = [];

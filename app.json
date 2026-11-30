@@ -58,7 +58,8 @@
       ],
       "./plugins/withCmakeDir",
       "@maplibre/maplibre-react-native",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": false

@@ -9,7 +9,7 @@ import { Markdown } from '../components/Markdown';
 import { useTheme } from '../theme';
 import { archiveById, articleUrl, shortTitle } from '../zim/library';
 import Zim from '../../modules/zim';
-import { chat, stopGeneration, useEngine } from '../llm/engine';
+import { chat, isBatteryMode, stopGeneration, useEngine } from '../llm/engine';
 
 const SUMMARY_PROMPT =
   'Sen bir çevirmen ve özetleyicisin. Aşağıdaki makaleyi, makale İngilizce olsa bile, TÜRKÇE olarak ' +
@@ -53,7 +53,7 @@ export default function MakaleScreen() {
     setSummarizing(true);
     setSummary('');
     try {
-      const art = await Zim.getArticleText(a, curPath, 7000);
+      const art = await Zim.getArticleText(a, curPath, isBatteryMode() ? 2500 : 7000);
       const out = await chat(
         [{ role: 'user', content: `Başlık: ${art.title}\n\n${art.text}` }],
         (s) => setSummary(s),

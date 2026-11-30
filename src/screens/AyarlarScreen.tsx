@@ -21,7 +21,10 @@ import {
   setActiveModel,
   type UsbScan,
 } from '../llm/modelStore';
-import { DEFAULT_GPU_MODE, loadModel, unloadModel, useEngine } from '../llm/engine';
+import { DEFAULT_GPU_MODE, isBatteryMode, loadModel, unloadModel, useEngine } from '../llm/engine';
+import { closeArchive, shortTitle, useLibrary } from '../zim/library';
+import { getMapFile, mapsDir } from '../maps/offline';
+import { modelsDir } from '../llm/modelStore';
 import { getSetting, setSetting } from '../db/db';
 import { pickOfflineFolder } from '../storage/offline';
 
@@ -113,8 +116,39 @@ export default function AyarlarScreen() {
   const [copy, setCopy] = useState<CopyState>(null);
   const [gpuMode, setGpuMode] = useState(getSetting('gpuMode') ?? DEFAULT_GPU_MODE);
   const copyId = useRef<string | undefined>(undefined);
+  const [battery, setBattery] = useState(isBatteryMode());
+  const [mapFile, setMapFile] = useState(getMapFile());
+  const lib = useLibrary();
+
+  const toggleBattery = async () => {
+    tap();
+    const next = !battery;
+    setSetting('batteryMode', next ? '1' : '0');
+    setBattery(next);
+    // Bağlam boyutu değişti: model yeniden yüklenir
+    if (active && eng.status === 'ready') {
+      await unloadModel();
+      await loadModel(modelPath(active), mmprojFor(active));
+    }
+  };
+
+  const removeMap = () => {
+    if (!mapFile) return;
+    Alert.alert('Harita silinsin mi?', 'Türkiye haritası telefondan silinir (~900 MB yer açılır). Flash’tan yeniden kopyalanabilir.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: () => {
+          Storage.deleteFile(mapFile);
+          setMapFile(null);
+        },
+      },
+    ]);
+  };
 
   const refresh = useCallback(() => {
+    setMapFile(getMapFile());
     setInstalled(listInstalledModels());
     setActive(getActiveModel());
     const s = scanUsb();
@@ -402,6 +436,76 @@ export default function AyarlarScreen() {
               );
             })}
           </View>
+        </Card>
+      </Section>
+
+      <Section title="Pil">
+        <ListRow
+          icon={battery ? 'battery-charging' : 'battery-half-outline'}
+          title={battery ? 'Pil modu açık' : 'Pil modu'}
+          sub="Kısa cevap ve kısa bağlam; uygulama 2 dakikadan uzun arka planda kalırsa model bellekten çıkar."
+          selected={battery}
+          onPress={toggleBattery}
+        />
+      </Section>
+
+      <Section title="Depolama">
+        <Card style={{ gap: 12 }}>
+          {(() => {
+            const sum = (dir: string) => {
+              try {
+                return Storage.listDir(dir).reduce((a, e) => a + e.size, 0);
+              } catch {
+                return 0;
+              }
+            };
+            let free = 0;
+            try {
+              free = Storage.freeBytes(modelsDir.replace(/\/models$/, ''));
+            } catch {}
+            const rows: [string, string][] = [
+              ['Modeller', formatBytes(sum(modelsDir))],
+              ['Harita', formatBytes(sum(mapsDir))],
+              ['Boş alan', formatBytes(free)],
+            ];
+            return (
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                {rows.map(([k, v]) => (
+                  <View key={k} style={{ flex: 1, gap: 2 }}>
+                    <Txt v="h2">{v}</Txt>
+                    <Txt v="small" dim>{k}</Txt>
+                  </View>
+                ))}
+              </View>
+            );
+          })()}
+          {lib.archives.map((a) => (
+            <ListRow
+              key={a.id}
+              icon="library-outline"
+              title={shortTitle(a)}
+              sub={`${formatBytes(a.size)} · ${a.source.startsWith('content://') ? 'flash’tan okunuyor' : 'telefonda'}`}
+              right={
+                <Pressable hitSlop={12} accessibilityLabel="Kapat" onPress={() => { tap(); closeArchive(a.id); }}>
+                  <Ionicons name="close-circle-outline" size={26} color={t.textDim} />
+                </Pressable>
+              }
+            />
+          ))}
+          {mapFile ? (
+            <ListRow
+              icon="map-outline"
+              title="Türkiye haritası"
+              sub={mapFile.split('/').pop()}
+              right={
+                <Pressable hitSlop={12} accessibilityLabel="Haritayı sil" onPress={removeMap}>
+                  <Ionicons name="trash-outline" size={24} color={t.danger} />
+                </Pressable>
+              }
+            />
+          ) : (
+            <Txt v="small" dim>Harita yüklü değil — Harita sekmesinden flash’tan kopyalanır.</Txt>
+          )}
         </Card>
       </Section>
 

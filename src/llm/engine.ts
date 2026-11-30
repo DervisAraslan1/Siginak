@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getBackendDevicesInfo, initLlama, releaseAllLlama, type LlamaContext } from 'llama.rn';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { AppState } from 'react-native';
 import { getSetting } from '../db/db';
 
 export const SYSTEM_PROMPT = "Kısa ve net Türkçe cevap ver. Emin değilsen 'emin değilim' de, uydurma.";
@@ -8,6 +9,27 @@ const VISION_HINT =
   ' Kullanıcı fotoğraf gönderirse önce fotoğrafta gördüğünü kısaca anlat, sonra soruyu cevapla. ' +
   'Fotoğraftan emin olamıyorsan bunu söyle; tıbbi durumlarda tanı koyma, ne yapılması gerektiğini ve ne zaman 112’nin aranacağını söyle.';
 export const N_CTX = 4096;
+
+/**
+ * Pil modu (Ayarlar): bağlam 2048, cevap en fazla 400 token, uygulama 2 dakikadan uzun arka planda kalırsa
+ * model bellekten boşaltılır (Sor ekranına dönünce yeniden yüklenir).
+ */
+export const isBatteryMode = () => getSetting('batteryMode') === '1';
+const BATTERY_CTX = 2048;
+const BATTERY_MAX_TOKENS = 400;
+let bgTimer: ReturnType<typeof setTimeout> | null = null;
+AppState.addEventListener('change', (st) => {
+  if (bgTimer) clearTimeout(bgTimer);
+  bgTimer = null;
+  if (st === 'background' && isBatteryMode()) {
+    bgTimer = setTimeout(() => {
+      if (state.status === 'ready') {
+        log('pil modu: arka planda, model bosaltiliyor');
+        unloadModel();
+      }
+    }, 120000);
+  }
+});
 
 /** image: yerel dosya yolu (file:// olmadan). Yalnızca en son kullanıcı mesajının fotoğrafı modele gider. */
 export type ChatMsg = { role: 'system' | 'user' | 'assistant'; content: string; image?: string | null };
@@ -97,7 +119,7 @@ export async function loadModel(path: string, mmprojPath?: string | null) {
   const mode = getSetting('gpuMode') ?? DEFAULT_GPU_MODE;
   const base = {
     model: 'file://' + path,
-    n_ctx: N_CTX,
+    n_ctx: isBatteryMode() ? BATTERY_CTX : N_CTX,
     use_mlock: false,
     use_mmap: true,
     n_batch: 512,
@@ -191,7 +213,7 @@ export async function chat(
       {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         messages: [{ role: 'system', content: system }, ...toModelMessages(history)] as any,
-        n_predict: opts.maxTokens ?? 768,
+        n_predict: isBatteryMode() ? Math.min(opts.maxTokens ?? 768, BATTERY_MAX_TOKENS) : (opts.maxTokens ?? 768),
         temperature: opts.temperature ?? 0.7,
         top_p: 0.8,
         top_k: 20,

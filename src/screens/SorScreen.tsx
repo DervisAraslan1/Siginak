@@ -102,7 +102,7 @@ export default function SorScreen() {
       loadModel(modelPath(active), mmprojFor(active));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  }, [active, eng.modelPath]); // pil modunda boşaltılan model geri yüklenir
 
   useEffect(() => {
     const upd = () => {
